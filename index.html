@@ -9,6 +9,9 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Apna Feed">
 <title>Apna Feed</title>
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Anek+Latin:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -191,6 +194,7 @@ const views = n => new Intl.NumberFormat('en-IN', {notation: 'compact', maximumF
 let tt; const toast = m => { $('toast').textContent = m; $('toast').hidden = false; clearTimeout(tt); tt = setTimeout(() => $('toast').hidden = true, 3500); };
 const pt = () => new Date().toLocaleDateString('en-CA', {timeZone: 'America/Los_Angeles'});
 const X = '<svg viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17"/></svg>';
+const iPhone = /iPhone|iPod/.test(navigator.userAgent), installed = !!navigator.standalone;   // standalone: opened from the Home Screen
 const hosted = /^https?:$/.test(location.protocol) && location.origin !== 'null';
 
 /* ---------- YouTube Data API ---------- */
@@ -319,7 +323,7 @@ function keySteps() {
 }
 function home() {
   if (results) return searchView();
-  if (!S.key) return `${status()}<div class="set"><section><h2>Connect YouTube once</h2><p class="dim">The app needs a free key from Google to fetch videos. It takes about five minutes.</p>${keySteps()}</section>
+  if (!S.key) return `${status()}<div class="set">${iPhone && !installed ? `<section><h2>Install it on your iPhone first</h2><p class="dim">The installed app keeps its own data, so add your key there and not here.</p><ol class="steps"><li>Open this page in Safari and tap Share.</li><li>Tap Add to Home Screen. Leave Open as Web App on if you see it.</li><li>Tap Add, then open Apna Feed from your Home Screen.</li></ol></section>` : ''}<section><h2>Connect YouTube once</h2><p class="dim">The app needs a free key from Google to fetch videos. It takes about five minutes.</p>${keySteps()}</section>
     <section><h2>Your feed is set to these topics</h2><p class="dim">Add channels and change topics in My feed.</p><div class="tags">${S.topics.map(t => `<span class="chip" style="line-height:46px;white-space:normal;height:auto;line-height:1.3;padding:12px 16px">${esc(t.q)}</span>`).join('')}</div></section></div>`;
   const all = rank(pool().filter(i => pass(i) && !S.seen[i.v.id]));
   const long = all.filter(i => !i.v.s), sh = S.shorts ? all.filter(i => i.v.s).slice(0, 12) : [];
@@ -509,7 +513,14 @@ const act = {
   asTopic: d => { addTopic(results.q, d.k); draw(); toast('Topic added'); },
   delKey: () => { S.key = ''; save(); draw(); },
   csv: () => $('fcsv').click(), import: () => $('fjson').click(),
-  export: () => { const {key, sd, sn, ...o} = S, u = URL.createObjectURL(new Blob([JSON.stringify(o)], {type: 'application/json'})), a = document.createElement('a'); a.href = u; a.download = 'apna-feed-backup.json'; a.click(); setTimeout(() => URL.revokeObjectURL(u), 1000); }
+  export: async () => {
+    const {key, sd, sn, ...o} = S, name = 'apna-feed-backup.json', type = 'application/json', text = JSON.stringify(o);
+    if (installed) {                    // Home Screen apps on iPhone save files through the Share sheet
+      const files = [new File([text], name, {type})];
+      if (navigator.canShare?.({files})) try { return await navigator.share({files}); } catch (e) { if (e.name === 'AbortError') return; }
+    }
+    const u = URL.createObjectURL(new Blob([text], {type})), a = document.createElement('a'); a.href = u; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 1000);
+  }
 };
 document.addEventListener('click', e => {
   if (e.target === $('menu')) return $('menu').close();
@@ -531,15 +542,6 @@ $('main').addEventListener('change', e => { const t = e.target; if (!t.id.starts
 $('fcsv').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (f) importCsv(await f.text()); };
 $('fjson').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const o = JSON.parse(await f.text()); if (!Array.isArray(o.channels) || !Array.isArray(o.topics)) throw 0; S = {...START, ...o, key: S.key, sd: S.sd, sn: S.sn}; save(); draw(); toast('Backup loaded'); refresh(); } catch { toast('That is not an Apna Feed backup'); } };
 
-/* ---------- Home Screen icon ---------- */
-if (hosted) try {
-  const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d');
-  g.fillStyle = '#b80f52'; g.fillRect(0, 0, 512, 512); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(196, 150); g.lineTo(372, 256); g.lineTo(196, 362); g.fill();
-  const src = c.toDataURL(), here = location.origin + location.pathname;
-  const link = (rel, href) => { const l = document.createElement('link'); l.rel = rel; l.href = href; document.head.append(l); };
-  link('icon', src); link('apple-touch-icon', src);
-  link('manifest', 'data:application/manifest+json,' + encodeURIComponent(JSON.stringify({name: 'Apna Feed', short_name: 'Apna Feed', start_url: here, scope: here, display: 'standalone', background_color: '#131113', theme_color: '#b80f52', icons: [{src, sizes: '512x512', type: 'image/png'}]})));
-} catch {}
 draw(); refresh();
 </script>
 </body>
